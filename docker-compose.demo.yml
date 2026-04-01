@@ -1,0 +1,74 @@
+version: "3.9"
+# ── AutoPatch DEMO mode ────────────────────────────────────────────────────
+# One command, zero credentials needed. Uses mock CVE data and a local
+# demo repo. Perfect for live demonstrations.
+#
+#   docker compose -f docker-compose.demo.yml up
+#   Then visit: http://localhost:8000/docs  →  POST /demo/scan
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: autopatch
+      POSTGRES_PASSWORD: autopatch
+      POSTGRES_DB: autopatch
+    tmpfs:
+      - /var/lib/postgresql/data     # In-memory for demo (no data persistence)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autopatch"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://autopatch:autopatch@postgres:5432/autopatch
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+      - DEBUG=true
+      - ENVIRONMENT=demo
+      - DEMO_MODE=true
+      - DEMO_MOCK_CVE_DATA=true
+      - ALLOWED_HOSTS=["*"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://autopatch:autopatch@postgres:5432/autopatch
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+      - DEMO_MODE=true
+      - DEMO_MOCK_CVE_DATA=true
+    depends_on:
+      - api
+      - redis
+    command: celery -A api.workers.celery_app worker -Q scans -c 2 --loglevel=info
+
+  # Interactive demo dashboard
+  demo-ui:
+    build:
+      context: demo
+      dockerfile: Dockerfile.demo-ui
+    ports:
+      - "3000:3000"
+    environment:
+      - AUTOPATCH_API_URL=http://api:8000
+    depends_on:
+      - api

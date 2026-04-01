@@ -1,0 +1,49 @@
+{
+  "name": "AutoPatch Dev / Demo Environment",
+  "dockerComposeFile": "../docker-compose.demo.yml",
+  "service": "api",
+  "workspaceFolder": "/app",
+
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" },
+    "ghcr.io/devcontainers/features/git:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+
+  "forwardPorts": [8000, 3000, 5555, 5432, 6379],
+
+  "portsAttributes": {
+    "8000": { "label": "AutoPatch API", "onAutoForward": "openBrowser" },
+    "3000": { "label": "Demo Dashboard", "onAutoForward": "notify" },
+    "5555": { "label": "Celery Flower (Queue Monitor)" },
+    "5432": { "label": "PostgreSQL" },
+    "6379": { "label": "Redis" }
+  },
+
+  "postCreateCommand": "pip install -r requirements.txt && cp .env.example .env",
+
+  "postStartCommand": "echo '✅ AutoPatch is running! Visit http://localhost:8000/docs to explore the API.'",
+
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.linting.enabled": true,
+        "editor.formatOnSave": true,
+        "files.exclude": { "**/__pycache__": true, "**/*.pyc": true }
+      },
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff",
+        "eamodio.gitlens",
+        "humao.rest-client",
+        "42Crunch.vscode-openapi"
+      ]
+    },
+    "codespaces": {
+      "openFiles": ["README.md", "api/main.py"]
+    }
+  }
+}
